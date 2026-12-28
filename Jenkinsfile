@@ -30,6 +30,8 @@ pipeline {
                     java -version
                     python3 --version
                     pip3 --version
+                    docker --version
+                    buildctl --version
                 '''
             }
         }
@@ -80,6 +82,35 @@ pipeline {
             }
         }
 
+        stage('Integration Test') {
+            steps {
+                sshagent(credentials: ['rke2-control-plane-ssh']) {
+                    sh '''
+                        set -e
+
+                        REMOTE_DIR="/tmp/voting-app-${BUILD_NUMBER}"
+
+                        ssh -o StrictHostKeyChecking=no ubuntu@10.0.0.98 \
+                            "mkdir -p $REMOTE_DIR"
+
+                        tar czf - --exclude=.git . | \
+                            ssh -o StrictHostKeyChecking=no ubuntu@10.0.0.98 \
+                            "tar xzf - -C $REMOTE_DIR"
+
+                        ssh -o StrictHostKeyChecking=no ubuntu@10.0.0.98 "
+                            cd $REMOTE_DIR &&
+                            docker compose -f result/docker-compose.test.yml \
+                            up --build --abort-on-container-exit \
+                            --exit-code-from sut
+                        "
+
+                        ssh -o StrictHostKeyChecking=no ubuntu@10.0.0.98 \
+                            "cd $REMOTE_DIR && docker compose -f result/docker-compose.test.yml down -v && rm -rf $REMOTE_DIR"
+                    '''
+                }
+            }
+        }
+
         stage('Build and Push Vote Image') {
             when {
                 branch 'main'
@@ -111,7 +142,7 @@ pipeline {
                           --frontend dockerfile.v0 \
                           --local context=vote \
                           --local dockerfile=vote \
-                          --output type=image,name=docker.io/anuragk7/vote:${params.IMAGE_TAG},push=true
+                          --output type=image,name=docker.io/anuragk7/vote:$IMAGE_TAG,push=true
                     '''
                 }
             }
