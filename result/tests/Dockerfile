@@ -1,12 +1,14 @@
-FROM node:8.9-slim
+FROM node:18-bookworm-slim
 
-RUN apt-get update -qq && apt-get install -qy \ 
+RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     bzip2 \
     curl \
-    libfontconfig \
-    --no-install-recommends
-RUN yarn global add phantomjs-prebuilt
+    libfontconfig1 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN npm install -g phantomjs-prebuilt
+
 ADD . /app
 WORKDIR /app
 CMD ["/app/tests.sh"]
